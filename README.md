@@ -20,6 +20,12 @@ version from both Dockerfiles, and create a matching Git tag when missing.
 The workflow then publishes both images tagged with the Caddy version and
 `latest`.
 
+## Dependency Updates
+
+Renovate tracks Caddy base images, GitHub Actions, and the `xcaddy` plugin
+versions in `renovate.json`. Install the Renovate GitHub App on the repository
+to enable its pull requests.
+
 ## Example
 
 ```yaml
