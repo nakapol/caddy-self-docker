@@ -1,11 +1,14 @@
-name: Create and publish a Docker image
+name: Build and publish Docker images
 
 on:
-  push:
-    tags:
-      - '*'
   pull_request:
-  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Dockerfile
+      - Dockerfile.docker
+      - .github/workflows/docker_build.yml
 
 env:
   REGISTRY: ghcr.io
@@ -47,10 +50,47 @@ jobs:
       - name: Check module
         run: docker run --rm test/${{ matrix.repo }}:local caddy build-info | grep -F '${{ matrix.module }}'
 
-  build:
+  release:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Read Caddy version
+        id: version
+        run: |
+          v1="$(sed -n 's/^FROM caddy:\([0-9][0-9.]*\).*/\1/p' Dockerfile | sort -u)"
+          v2="$(sed -n 's/^FROM caddy:\([0-9][0-9.]*\).*/\1/p' Dockerfile.docker | sort -u)"
+          if [ -z "$v1" ] || [ "$v1" != "$v2" ] || [ "$(printf '%s\n' "$v1" | wc -l)" -ne 1 ]; then
+            echo "Dockerfiles must use one matching Caddy version" >&2
+            printf 'Dockerfile: %s\nDockerfile.docker: %s\n' "$v1" "$v2" >&2
+            exit 1
+          fi
+          echo "version=$v1" >> "$GITHUB_OUTPUT"
+
+      - name: Create release tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists; skipping."
+          else
+            git tag "$VERSION"
+            git push origin "refs/tags/$VERSION"
+          fi
+
+  publish:
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -74,6 +114,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.repo }}
+          tags: |
+            type=raw,value=${{ needs.release.outputs.version }}
+            type=raw,value=latest
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4

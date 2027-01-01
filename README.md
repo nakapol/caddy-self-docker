@@ -13,8 +13,12 @@ Images are built for `linux/amd64` and `linux/arm64`.
 
 ## Publishing
 
-Push a Git tag. The workflow runs smoke tests, then publishes both images.
 Pull requests run smoke tests only.
+
+Pushes to `main` that change a Dockerfile run smoke tests, read the Caddy
+version from both Dockerfiles, and create a matching Git tag when missing.
+The workflow then publishes both images tagged with the Caddy version and
+`latest`.
 
 ## Example
 
